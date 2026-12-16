@@ -183,4 +183,7 @@ python:
             type: bool
             help: |
                 If true the build_js part of setuptools_ce will be skipped
-                during provision.
+                during every provision, so requirements built from a VCS
+                repository, a URL or a local path lack their JS bundles.
+                Otherwise it runs for every requirement that pip or uv
+                builds, including editable ones.

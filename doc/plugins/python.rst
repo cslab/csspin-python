@@ -69,9 +69,15 @@ packages installed in the environment.
 
 .. Note::
 
-    In case ``spin provision`` is being called while ``python.python`` already
-    exists the building of JS during wheel building will be suppressed. To avoid
-    suppression, set ``python.skip_js_build`` to ``False``.
+    ``spin provision`` runs the JS build triggered by ``setuptools_ce`` for
+    every requirement it builds, also when updating an existing subprocess
+    environment. To suppress it, for example to speed up re-provisioning
+    editable requirements whose JS bundles are already built, set
+    ``python.skip_js_build`` to ``True``. This applies to every provision,
+    including the first one: editable requirements then only have the JS
+    bundles of an earlier build, and requirements installed from a VCS
+    repository, a URL or a local path without ``-e`` lack them. pip or uv may
+    cache such wheels for later environments.
 
 Installing python packages
 ##########################
