@@ -179,7 +179,7 @@ defaults = config(
     ),
     index_url="https://pypi.org/simple",
     editable_as_wheels=False,
-    skip_js_build=None,
+    skip_js_build=False,
     requires=config(python=["build", "wheel"]),
 )
 
@@ -433,10 +433,6 @@ def configure(cfg: ConfigTree) -> None:
 
     if exists(cfg.python.python):
         cfg.python.site_packages = get_site_packages(interpreter=cfg.python.python)
-        # Built JS should still be available in this case
-        # Skip only if users hasn't explicitly set it to False
-        if cfg.python.skip_js_build is None:
-            cfg.python.skip_js_build = True
 
     if cfg.python.aws_auth.enabled:
         _check_aws_token_validity(cfg)
