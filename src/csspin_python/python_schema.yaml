@@ -111,6 +111,16 @@ python:
                 setup.py/setup.cfg.
                 Note that editable installs with ``-e`` or requirement files
                 with ``-r`` can also be used here.
+        editable_as_wheels:
+            type: bool
+            help: |
+                If enabled, install wheels from ``{spin.project_root}/dist``
+                (see ``spin python:wheel``) instead of the local editables
+                (``-e`` or ``--editable``) defined directly in
+                ``python.requirements``. Provisioning fails if no matching
+                wheel is found. Requirements files, VCS URLs and requirements
+                of plugins are not affected.
+            default: false
         constraints:
             type: list
             help: |

@@ -4,9 +4,12 @@
 # All rights reserved.
 # https://www.contact-software.com/
 
+# pylint: disable=too-many-lines
+
 """Module implementing the unit tests for csspin_python"""
 
 import inspect
+import json
 import os
 import re
 import sys
@@ -22,12 +25,15 @@ from click import Abort
 # '@task(...)'-decorated functions like 'wheel' remain the real function
 # object and can be tested directly.
 with mock.patch("csspin.task", lambda *args, **kwargs: (lambda func: func)):
+    from csspin_python.python import Path as SpinPath
     from csspin_python.python import (
         Verbosity,
         _check_aws_token_validity,
         _check_venv,
         _configure_pipconf,
         _obfuscate_index_url,
+        _replace_editable_with_wheel,
+        _req_for_memo,
         _split_requirement_option,
         activate,
         get_project_metadata,
@@ -776,3 +782,108 @@ def test_python_env_nesting(mock_venv_init, _mock_warn, _mock_echo, _mock_exists
         assert sys.prefix == original_sys_prefix
 
     assert mock_venv_init.call_count == 2
+
+
+class TestReplaceEditableWithWheel:
+    """Tests for '_replace_editable_with_wheel'."""
+
+    WHEEL_URL = "file:///project/dist/cs_root-16.2.16-cp314-cp314-linux_x86_64.whl"
+
+    @pytest.fixture
+    def cfg(self, tmp_path):
+        """A config tree providing what the replacement reads from it."""
+        cfg = mock.MagicMock()
+        cfg.spin.project_root = SpinPath(tmp_path)
+        return cfg
+
+    @pytest.fixture(autouse=True)
+    def pip(self):
+        """
+        Mock pip's installation reports: the project's metadata, and the
+        wheel it picks from 'dist' when asked to look there only.
+        """
+        reports = {
+            False: {"install": [{"metadata": {"name": "cs.root", "version": "1"}}]},
+            True: {"install": [{"download_info": {"url": self.WHEEL_URL}}]},
+        }
+
+        def report(*args, **_kwargs):
+            return json.dumps(reports["--no-index" in args])
+
+        with mock.patch("csspin_python.python.backtick", side_effect=report) as patched:
+            yield patched
+
+    @pytest.mark.parametrize(
+        "req,expected_name",
+        (
+            ("-e .", "cs.root"),
+            ("-e.", "cs.root"),
+            ("--editable .", "cs.root"),
+            ("--editable=.", "cs.root"),
+            ("-e .[test,doc]", "cs.root[test,doc]"),
+            ("-e ./sub#egg=cs.root", "cs.root"),
+            ("-e file:///some/project", "cs.root"),
+            ("-e file:///some/project[test]", "cs.root[test]"),
+        ),
+    )
+    def test_replaced(self, cfg, req, expected_name):
+        """Local editables become a direct reference to pip's choice, w/o blanks."""
+        replaced = _replace_editable_with_wheel(req, cfg)
+        assert replaced == f"{expected_name}@{self.WHEEL_URL}"
+        assert " " not in replaced
+
+    def test_pip_looks_into_dist_only(self, cfg, pip, tmp_path):
+        """The wheel is chosen from 'dist' by name, never from an index."""
+        _replace_editable_with_wheel("-e .", cfg)
+        args = pip.call_args.args
+        assert "--no-index" in args
+        assert args[args.index("--find-links") + 1] == SpinPath(tmp_path) / "dist"
+        assert args[-1] == "cs.root"
+
+    @mock.patch("csspin_python.python.die", side_effect=Abort)
+    def test_no_fitting_wheel(self, mock_die, cfg, pip):
+        """A failing pip makes provisioning die with a hint on what to do."""
+        pip.side_effect = [
+            json.dumps({"install": [{"metadata": {"name": "cs.root"}}]}),
+            "",
+        ]
+        with pytest.raises(Abort):
+            _replace_editable_with_wheel("-e .", cfg)
+        message = mock_die.call_args.args[0]
+        assert "cs.root" in message
+        assert "spin python:wheel" in message
+
+    @pytest.mark.parametrize(
+        "req",
+        (
+            "cs.platform[postgres]",
+            "pytest>=8",
+            "-r requirements.txt",
+            "-c constraints.txt",
+            "-e git+https://example.com/foo.git#egg=foo",
+            "--editable=git+ssh://git@example.com/foo.git",
+            "-e file://host/share/project",
+        ),
+    )
+    def test_kept(self, cfg, pip, req):
+        """Everything but local editables is left alone."""
+        assert _replace_editable_with_wheel(req, cfg) == req
+        pip.assert_not_called()
+
+    def test_metadata_is_not_read_with_build_tooling_of_the_venv(self, cfg, pip):
+        """pip reads the metadata itself, w/o any package added to the venv."""
+        _replace_editable_with_wheel("-e .", cfg)
+        assert "--dry-run" in pip.call_args_list[0].args
+
+
+def test_req_for_memo_hashes_wheel_content(tmp_path):
+    """A rebuilt wheel keeps its name, but has to change the memo entry."""
+    wheel_file = tmp_path / "foo-1.0-py3-none-any.whl"
+    wheel_file.write_bytes(b"first build")
+    req = f"foo[extra]@{wheel_file.as_uri()}"
+
+    before = _req_for_memo(req, tmp_path)
+    wheel_file.write_bytes(b"second build")
+
+    assert before != _req_for_memo(req, tmp_path)
+    assert _req_for_memo("foo>=1", tmp_path) == "foo>=1"

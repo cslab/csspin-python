@@ -132,7 +132,7 @@ ignore = [".svn", "node_modules", ".git", "build", "pytest.py"]
 # Use multiple processes to speed up Pylint. Specifying 0 will auto-detect the
 # number of processors available to use.
 # CON: 0 to use all available cores (it actually works and scales quite good).
-jobs = 0
+jobs = 1  # FIXME: Should be 0 as soon as "dill" works with python 3.15
 
 [tool.pylint.messages_control]
 # Only show warnings with the listed confidence levels. Leave empty to show

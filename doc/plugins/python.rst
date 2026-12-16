@@ -98,6 +98,43 @@ by extending the project's ``spinfile.yaml`` like this:
             - cs.admin
             - cs.platform[postgres]
 
+Installing wheels instead of editable installs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Editable installs (``-e .``) in ``python.requirements`` are convenient during
+development. In a CI/CD context however it is more correct to test the actual
+deliverable, i.e. the built wheel. With ``python.editable_as_wheels`` every
+editable install in ``python.requirements`` is replaced by the wheel of the same
+project, which has to be present in the project's ``dist`` directory:
+
+.. code-block:: yaml
+    :caption: Installing the project from its wheel
+
+    python:
+        version: "3.11.9"
+        editable_as_wheels: true
+        requirements:
+            - -e .
+
+.. code-block:: console
+    :caption: Typical CI flow with separate build and test jobs
+
+    # build job, publishes 'dist/' as artifact
+    spin provision
+    spin python:wheel
+
+    # test job, with 'dist/' restored
+    spin -p python.editable_as_wheels=true provision
+
+The wheel has to be installable for the system, otherwise provisioning fails.
+Extras (``-e .[test]``) are kept.
+
+.. Note::
+
+    Editable installs pointing to VCS URLs, ``-e`` lines inside requirement
+    files (``-r``) and requirements of plugins are not affected by this
+    property.
+
 Using AWS Codeartifact Repository
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
